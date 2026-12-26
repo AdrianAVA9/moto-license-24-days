@@ -247,3 +247,9 @@ noscript p { width: min(100% - 2rem, 54rem); margin: 2rem auto; }
 .grupo-cap { margin: 1.5rem 0 0.6rem; }
 .error h4 { font: 600 1.1rem/1.25 var(--titulo); margin: 0 0 0.6rem; }
 @media (max-width: 34rem) { .refuerzo .boton { flex: 1 1 100%; } }
+.calendario { grid-template-columns: 1fr; }
+.fechas { margin: 0 0 1.25rem; color: #E3E6EA; max-width: 52ch; }
+.fechas strong { color: #fff; }
+.incluye { margin: 0 0 1.5rem; padding-left: 1.2rem; color: #E3E6EA; max-width: 52ch; }
+.incluye li { margin-bottom: 0.3rem; }
+.portada .entrada { margin-bottom: 1.1rem; }

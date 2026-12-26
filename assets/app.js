@@ -89,6 +89,16 @@
   /* =====================================================
      RUTA (portada)
      ===================================================== */
+  function finPrevisto(e) {
+    var ini = aFecha(e.inicio);
+    if (!ini) return null;
+    var hechos = PLAN.filter(function (p) { return (estadoDia(e, p.dia).mejor || 0) >= APROBADO; }).length;
+    var plan24 = sumarDias(ini, PLAN.length - 1);
+    if (hechos >= PLAN.length) return plan24;
+    var ritmo = sumarDias(new Date(), PLAN.length - hechos - 1);
+    return ritmo > plan24 ? ritmo : plan24;
+  }
+
   function seguimiento(e, siguiente) {
     var totalPag = 0, vistas = 0, suma = 0, conNota = 0, intentos = [];
     PLAN.forEach(function (p) {
@@ -113,8 +123,7 @@
     h += "</dl>";
 
     var ini = aFecha(e.inicio);
-    h += '<div class="calendario"><label for="inicio">Fecha en que empiezas el día 1</label>';
-    h += '<input type="date" id="inicio" name="inicio" autocomplete="off" value="' + esc(e.inicio || "") + '">';
+    h += '<div class="calendario">';
     if (ini) {
       var dif = diasEntre(ini, new Date());
       var msg;
@@ -126,9 +135,9 @@
         else if (siguiente.dia === toca) msg = "Vas al día: hoy toca el día " + toca + ".";
         else msg = "Vas " + (toca - siguiente.dia) + (toca - siguiente.dia === 1 ? " día" : " días") + " por detrás: hoy tocaría el día " + toca + " y vas por el " + siguiente.dia + ".";
       }
-      h += '<p class="cal-estado">' + msg + " Si estudias todos los días, terminas el " + FMT_LARGO.format(sumarDias(ini, 23)) + ".</p>";
+      h += '<p class="cal-estado"><strong>' + msg + "</strong> Fecha de finalización prevista: " + FMT_LARGO.format(finPrevisto(e)) + ".</p>";
     } else {
-      h += '<p class="cal-estado suave">Elige una fecha para ver qué día toca en cada fecha y si vas al día.</p>';
+      h += '<p class="cal-estado suave">Empieza el curso para ver tu calendario.</p>';
     }
     h += "</div>";
 
@@ -154,6 +163,13 @@
 
   function vistaRuta() {
     var e = leer();
+    if (!aFecha(e.inicio)) {
+      var previas = Object.keys(e.actividad || {});
+      PLAN.forEach(function (p) { estadoDia(e, p.dia).intentos.forEach(function (x) { previas.push(x.fecha); }); });
+      previas = previas.filter(aFecha).sort();
+      if (previas.length) { e.inicio = previas[0]; guardar(e); }
+    }
+    var iniciado = !!aFecha(e.inicio);
     var hechos = PLAN.filter(function (p) { return (estadoDia(e, p.dia).mejor || 0) >= APROBADO; }).length;
     var siguiente = PLAN.filter(function (p) { return (estadoDia(e, p.dia).mejor || 0) < APROBADO; })[0];
 
@@ -161,6 +177,8 @@
     h += '<section class="portada"><div class="ancho">';
     h += "<h1>Ruta de estudio para la licencia de moto</h1>";
     h += '<p class="entrada">24 días de una hora. Cada día trae la guía de lo que toca leer del manual del COSEVI y un test sobre esas páginas.</p>';
+    if (iniciado) {
+    h += '<p class="fechas">Empezaste el ' + FMT_LARGO.format(aFecha(e.inicio)) + ". A un día por día, terminas el <strong>" + FMT_LARGO.format(finPrevisto(e)) + "</strong>.</p>";
     h += '<div class="avance" role="img" aria-label="' + hechos + ' de 24 días aprobados">';
     PLAN.forEach(function (p) {
       h += '<i class="' + ((estadoDia(e, p.dia).mejor || 0) >= APROBADO ? "on" : "") + '"></i>';
@@ -172,10 +190,15 @@
     } else {
       h += '<p class="logro">Ruta completa. Repite los simulacros hasta el día del examen.</p>';
     }
+    } else {
+      h += '<ul class="incluye"><li>17 días de lectura, cada uno con su guía y su test</li><li>3 días de repaso y 4 simulacros con tiempo</li><li>255 preguntas con explicación y la página del manual que las respalda</li></ul>';
+      h += '<button type="button" class="boton boton-principal" id="empezar-curso">Empezar el curso</button>';
+      h += '<p class="avance-texto">Hoy contará como tu día 1. Aquí verás tu fecha de finalización y tu avance.</p>';
+    }
     h += "</div></section>";
 
     h += '<div class="ancho">';
-    h += seguimiento(e, siguiente);
+    if (iniciado) h += seguimiento(e, siguiente);
     h += '<h2 class="ruta-titulo">Los 24 días</h2>';
     h += '<ul class="leyenda">';
     h += "<li>" + senal({ tipo: "lectura", dia: "" }) + " Lectura y test del día</li>";
@@ -221,7 +244,7 @@
 
     h += '<section class="pie-ruta">';
     h += "<h2>Tu progreso</h2>";
-    h += "<p>Las notas, las páginas vistas y el calendario se guardan solo en este navegador. Para pasarlos a otro equipo o navegador, guarda una copia aquí y cárgala allá.</p>";
+    h += "<p>Las notas, las páginas vistas y la fecha de inicio se guardan solo en este navegador. Para pasarlos a otro equipo o navegador, guarda una copia aquí y cárgala allá.</p>";
     h += '<p class="falta" id="imp-error" role="alert" hidden></p>';
     h += '<div class="test-acciones"><button class="boton" type="button" id="exportar">Guardar copia del progreso</button>';
     h += '<button class="boton" type="button" id="importar">Cargar una copia</button>';
@@ -230,11 +253,14 @@
     h += "</section></div>";
     main.innerHTML = h;
 
-    document.getElementById("inicio").addEventListener("change", function (ev) {
+    var arranque = document.getElementById("empezar-curso");
+    if (arranque) arranque.addEventListener("click", function () {
       var e2 = leer();
-      if (ev.target.value) e2.inicio = ev.target.value; else delete e2.inicio;
+      e2.inicio = hoy();
       guardar(e2); vistaRuta();
-      document.getElementById("inicio").focus();
+      var cta = main.querySelector(".portada .boton-principal");
+      if (cta) cta.focus();
+      window.scrollTo(0, 0);
     });
     document.getElementById("exportar").addEventListener("click", function () {
       var a = document.createElement("a");
@@ -264,7 +290,7 @@
       lector.readAsText(f);
     });
     document.getElementById("borrar").addEventListener("click", function () {
-      if (window.confirm("Se borrarán las notas y las páginas vistas de los 24 días. ¿Borrar?")) {
+      if (window.confirm("Se borrarán las notas, las páginas vistas y la fecha de inicio. El curso volverá a empezar desde cero. ¿Borrar?")) {
         try { localStorage.removeItem(CLAVE); } catch (err) { /* nada */ }
         vistaRuta();
       }
