@@ -13,7 +13,7 @@ const lectura = PLAN.filter((d) => d.tipo === "lectura").map((d) => d.dia);
 const avisos = [];
 let totalPreguntas = 0;
 
-function pagina({ titulo, vista, dia, base, datos }) {
+function pagina({ titulo, vista, dia, base, datos, modo }) {
   const scripts = datos.map((n) => `<script src="${base}/dia-${pad(n)}/datos.js"></script>`).join("\n");
   return `<!doctype html>
 <html lang="es">
@@ -24,11 +24,11 @@ function pagina({ titulo, vista, dia, base, datos }) {
 <title>${titulo}</title>
 <link rel="stylesheet" href="${base}/assets/app.css">
 </head>
-<body data-vista="${vista}"${dia ? ` data-dia="${dia}"` : ""} data-base="${base}">
+<body data-vista="${vista}"${dia ? ` data-dia="${dia}"` : ""}${modo ? ` data-modo="${modo}"` : ""} data-base="${base}">
 <a class="salto" href="#contenido">Saltar al contenido</a>
 <header class="barra"><div class="ancho">
 <a class="marca" href="${base}/index.html">Licencia de moto, ruta de estudio</a>
-${dia ? `<a href="${base}/index.html">Ver los 24 días</a>` : ""}
+${base !== "." ? `<a href="${base}/index.html">Ver los 24 días</a>` : ""}
 </div></header>
 <main id="contenido"></main>
 <noscript><p>Este curso necesita JavaScript activado en el navegador para mostrar las guías y los tests.</p></noscript>
@@ -69,6 +69,9 @@ for (const p of PLAN) {
   fs.writeFileSync(path.join(dir, "index.html"), pagina({ titulo: `Día ${p.dia}: guía`, vista: "guia", dia: p.dia, base: "..", datos }));
   fs.writeFileSync(path.join(dir, "test.html"), pagina({ titulo: `Día ${p.dia}: test`, vista: "test", dia: p.dia, base: "..", datos }));
 }
+fs.mkdirSync(path.join(raiz, "practicar"), { recursive: true });
+fs.writeFileSync(path.join(raiz, "practicar", "errores.html"), pagina({ titulo: "Practicar mis errores", vista: "test", dia: 0, base: "..", datos: lectura, modo: "errores" }));
+fs.writeFileSync(path.join(raiz, "practicar", "completo.html"), pagina({ titulo: "Test completo por capítulos", vista: "test", dia: 0, base: "..", datos: lectura, modo: "completo" }));
 fs.writeFileSync(path.join(raiz, "index.html"), pagina({ titulo: "Licencia de moto: ruta de estudio de 24 días", vista: "ruta", dia: 0, base: ".", datos: lectura }));
 
 console.log(`Días generados: ${PLAN.length}. Preguntas en total: ${totalPreguntas}.`);

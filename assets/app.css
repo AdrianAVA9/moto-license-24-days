@@ -241,3 +241,9 @@ noscript p { width: min(100% - 2rem, 54rem); margin: 2rem auto; }
 #pag-enlace[hidden] { display: none; }
 .lector .aviso { margin: 0; }
 .lector .aviso p { margin: 0; max-width: none; }
+.refuerzo { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.refuerzo + .historial { margin: 0.6rem 0 0; }
+.nota-no { color: var(--rojo); font-weight: 600; }
+.grupo-cap { margin: 1.5rem 0 0.6rem; }
+.error h4 { font: 600 1.1rem/1.25 var(--titulo); margin: 0 0 0.6rem; }
+@media (max-width: 34rem) { .refuerzo .boton { flex: 1 1 100%; } }

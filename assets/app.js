@@ -132,6 +132,13 @@
     }
     h += "</div>";
 
+    var g = e.completo, hechasG = g && Array.isArray(g.resp) ? g.resp.filter(function (r) { return r != null; }).length : 0;
+    var ult = e.completos && e.completos.length ? e.completos[e.completos.length - 1] : null;
+    h += '<h3>Refuerzo</h3><div class="refuerzo">';
+    h += '<a class="boton' + (pendientes ? " boton-principal" : "") + '" href="' + BASE + '/practicar/errores.html">Practicar mis errores (' + pendientes + ")</a>";
+    h += '<a class="boton" href="' + BASE + '/practicar/completo.html">' + (hechasG ? "Continuar el test completo (" + hechasG + " de " + g.resp.length + ")" : "Hacer el test completo por capítulos") + "</a></div>";
+    if (ult) h += '<p class="historial">Último test completo: ' + ult.aciertos + " de " + ult.total + " (" + pct(ult.aciertos, ult.total) + " %)" + (aFecha(ult.fecha) ? ", " + FMT_LARGO.format(aFecha(ult.fecha)) : "") + ".</p>";
+
     if (intentos.length) {
       intentos.sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : b.dia - a.dia || b.k - a.k; });
       h += '<h3>Últimos tests</h3><div class="tabla-caja"><table class="datos"><thead><tr><th scope="col">Fecha</th><th scope="col">Día</th><th scope="col">Resultado</th><th scope="col">Nota</th></tr></thead><tbody>';
@@ -268,6 +275,7 @@
      GUÍA DEL DÍA
      ===================================================== */
   function navDias(n, enTest) {
+    if (!n) return '<nav class="nav-dias" aria-label="Días"><span></span><a href="' + BASE + '/index.html">Ruta completa</a><span></span></nav>';
     var a = plan(n - 1), s = plan(n + 1);
     var h = '<nav class="nav-dias" aria-label="Días">';
     h += a ? '<a href="' + rutaDia(a.dia) + '">Día ' + a.dia + " (anterior)</a>" : "<span></span>";
@@ -460,45 +468,150 @@
   }
 
   /* =====================================================
-     TEST
+     TEST (del día, repaso, simulacro, errores y completo)
      ===================================================== */
+  var CAPS = [];
+  PLAN.forEach(function (p) { if (p.tipo === "lectura" && CAPS.indexOf(p.cap) < 0) CAPS.push(p.cap); });
+  function diasDeCap(c) { return PLAN.filter(function (p) { return p.tipo === "lectura" && p.cap === c; }).map(function (p) { return p.dia; }); }
+  function cabeceraLibre(t, sub) {
+    return '<header class="cab-dia"><div class="ancho"><div><h1>' + esc(t) + "</h1>" + (sub ? '<p class="cab-sub">' + sub + "</p>" : "") + "</div></div></header>";
+  }
+
   function vistaTest() {
-    var p = plan(DIA);
+    var MODO = body.dataset.modo || "";
+    var p = MODO ? { dia: 0, tipo: MODO } : plan(DIA);
     if (!p) { main.innerHTML = '<div class="ancho"><p>Este día no existe en el plan.</p></div>'; return; }
     var e = leer();
-    var pool, cuantas, examen = p.tipo === "simulacro";
-    if (p.tipo === "lectura") { pool = preguntasDe([p.dia]); cuantas = pool.length; }
-    else if (p.tipo === "repaso") { pool = preguntasDe(p.fuentes); cuantas = 20; }
-    else { pool = preguntasDe(DIAS_LECTURA); cuantas = 40; }
+    var examen = p.tipo === "simulacro", completo = p.tipo === "completo", errores = p.tipo === "errores";
+    var TITULOS = { errores: "Practicar mis errores", completo: "Test completo por capítulos" };
+    var pool, cuantas, lista, resp, i, reloj, restante;
 
-    if (!pool.length) {
-      main.innerHTML = cabecera(p, "") + '<div class="ancho"><p class="aviso">No hay preguntas cargadas para este test. Revisa que existan los archivos datos.js de los días de lectura.</p>' + navDias(p.dia) + "</div>";
-      return;
+    function armarPool() {
+      if (p.tipo === "lectura") { pool = preguntasDe([p.dia]); cuantas = pool.length; }
+      else if (p.tipo === "repaso") { pool = preguntasDe(p.fuentes); cuantas = 20; }
+      else if (examen) { pool = preguntasDe(DIAS_LECTURA); cuantas = 40; }
+      else if (errores) {
+        var f = falladasGuardadas(e);
+        pool = preguntasDe(DIAS_LECTURA).filter(function (x) { return f[x.id]; });
+        cuantas = pool.length;
+      } else { pool = preguntasDe(DIAS_LECTURA); cuantas = pool.length; }
+    }
+    function cab(sub) { return MODO ? cabeceraLibre(TITULOS[MODO], sub) : cabecera(p, sub); }
+    function marco(interior, sub) { main.innerHTML = cab(sub) + '<div class="ancho test">' + interior + "</div>"; }
+    function porCapitulo(items) {
+      var m = {};
+      items.forEach(function (x) { m[x.cap] = (m[x.cap] || 0) + 1; });
+      return m;
     }
 
-    var lista, resp, i, reloj, restante;
     window.addEventListener("beforeunload", function (ev) {
       if (examen && reloj) { ev.preventDefault(); ev.returnValue = ""; }
     });
 
+    armarPool();
+    if (!preguntasDe(DIAS_LECTURA).length || (!pool.length && !errores)) {
+      marco('<p class="aviso">No hay preguntas cargadas para este test. Revisa que existan los archivos datos.js de los días de lectura.</p>' + navDias(p.dia), "");
+      return;
+    }
+
+    /* ----- pantallas de entrada de los modos de refuerzo ----- */
+    function sinErrores() {
+      marco('<section class="resultado resultado-ok"><h2>No tienes preguntas por repasar</h2><p>Cada pregunta que falles en un test del día, un repaso, un simulacro o el test completo aparecerá aquí hasta que la aciertes.</p><div class="test-acciones"><a class="boton boton-principal" href="' + BASE + '/index.html">Volver a la ruta</a></div></section>', "");
+    }
+    function entradaErrores() {
+      if (!pool.length) return sinErrores();
+      var m = porCapitulo(pool);
+      var h = "<section><h2>Tienes " + pool.length + (pool.length === 1 ? " pregunta" : " preguntas") + " por repasar</h2>";
+      h += "<p>Son las que fallaste la última vez que te salieron. Cada una que aciertes aquí sale de la lista.</p>";
+      h += '<div class="tabla-caja"><table class="datos"><thead><tr><th scope="col">Capítulo</th><th scope="col">Preguntas falladas</th></tr></thead><tbody>';
+      CAPS.forEach(function (c) { if (m[c]) h += '<tr><th scope="row">Capítulo ' + c + "</th><td>" + m[c] + "</td></tr>"; });
+      h += "</tbody></table></div>";
+      h += '<div class="test-acciones"><button type="button" class="boton boton-principal" id="empezar">Practicar ' + (pool.length === 1 ? "mi error" : "mis " + pool.length + " errores") + "</button>";
+      h += '<a class="boton" href="' + BASE + '/index.html">Volver a la ruta</a></div></section>';
+      marco(h, "Test con corrección inmediata, solo con tus preguntas falladas.");
+      document.getElementById("empezar").addEventListener("click", function () { iniciar(false); });
+    }
+    function entradaCompleto() {
+      var m = porCapitulo(pool);
+      var g = e.completo, hechas = g && g.resp ? g.resp.filter(function (r) { return r != null; }).length : 0;
+      var ult = e.completos && e.completos.length ? e.completos[e.completos.length - 1] : null;
+      var h = "<section><h2>" + pool.length + " preguntas, todo el manual</h2>";
+      h += "<p>Recorre las preguntas de los " + CAPS.length + " capítulos, en orden de capítulo, con corrección inmediata. Tu avance se guarda en cada respuesta: puedes salir y continuar otro día.</p>";
+      h += '<div class="tabla-caja"><table class="datos"><thead><tr><th scope="col">Capítulo</th><th scope="col">Días</th><th scope="col">Preguntas</th>' + (ult ? '<th scope="col">Último resultado</th>' : "") + "</tr></thead><tbody>";
+      CAPS.forEach(function (c) {
+        var d = diasDeCap(c);
+        h += '<tr><th scope="row">Capítulo ' + c + "</th><td>" + (d.length > 1 ? d[0] + " a " + d[d.length - 1] : d[0]) + "</td><td>" + (m[c] || 0) + "</td>";
+        if (ult) h += "<td>" + (ult.caps[c] ? ult.caps[c][0] + " de " + ult.caps[c][1] + " (" + pct(ult.caps[c][0], ult.caps[c][1]) + " %)" : "") + "</td>";
+        h += "</tr>";
+      });
+      h += "</tbody></table></div>";
+      if (ult) {
+        var fu = aFecha(ult.fecha);
+        h += '<p class="historial">Último test completo: ' + ult.aciertos + " de " + ult.total + " (" + pct(ult.aciertos, ult.total) + " %), " + (fu ? FMT_LARGO.format(fu) : esc(ult.fecha)) + ". Tests completos hechos: " + e.completos.length + ".</p>";
+      }
+      h += '<div class="test-acciones">';
+      if (hechas) {
+        h += '<button type="button" class="boton boton-principal" id="continuar">Continuar en la pregunta ' + (hechas + 1) + " de " + g.resp.length + "</button>";
+        h += '<button type="button" class="boton" id="empezar">Empezar de nuevo</button>';
+      } else {
+        h += '<button type="button" class="boton boton-principal" id="empezar">Empezar el test completo</button>';
+      }
+      h += '<a class="boton" href="' + BASE + '/index.html">Volver a la ruta</a></div></section>';
+      marco(h, "Para validar todo lo estudiado, agrupado por capítulos.");
+      var b = document.getElementById("continuar");
+      if (b) b.addEventListener("click", function () { iniciar(true); });
+      document.getElementById("empezar").addEventListener("click", function () {
+        if (!hechas || window.confirm("Se descartarán las " + hechas + " respuestas del test completo que tienes a medias. ¿Empezar de nuevo?")) iniciar(false);
+      });
+    }
+
+    /* ----- armado y guardado ----- */
     function preparar() {
-      var sel = p.tipo === "lectura" ? mezclar(pool) : (examen ? mezclar(pool).slice(0, cuantas) : elegir(pool, cuantas, e));
+      var sel;
+      if (p.tipo === "lectura" || errores) sel = mezclar(pool);
+      else if (completo) {
+        sel = [];
+        CAPS.forEach(function (c) { sel = sel.concat(mezclar(pool.filter(function (x) { return x.cap === c; }))); });
+      }
+      else if (examen) sel = mezclar(pool).slice(0, cuantas);
+      else sel = elegir(pool, cuantas, e);
       lista = sel.map(function (x) {
-        var orden = mezclar(x.q.opciones.map(function (_, k) { return k; }));
-        return { ref: x, orden: orden };
+        return { ref: x, orden: mezclar(x.q.opciones.map(function (_, k) { return k; })) };
       });
       resp = lista.map(function () { return null; });
       i = 0;
     }
-
-    function marco(interior) {
-      main.innerHTML = cabecera(p, examen ? "Simulacro con tiempo" : "Test con corrección inmediata") + '<div class="ancho test">' + interior + "</div>";
+    function guardarAvance() {
+      e.completo = {
+        ids: lista.map(function (it) { return it.ref.id; }),
+        orden: lista.map(function (it) { return it.orden; }),
+        resp: resp
+      };
+      guardar(e);
+    }
+    function restaurar() {
+      var g = e.completo, mapa = {};
+      if (!g || !Array.isArray(g.ids) || !Array.isArray(g.resp) || !Array.isArray(g.orden)) return false;
+      pool.forEach(function (x) { mapa[x.id] = x; });
+      if (g.ids.length !== pool.length || g.resp.length !== pool.length || g.ids.some(function (id) { return !mapa[id]; })) return false;
+      lista = g.ids.map(function (id, k) { return { ref: mapa[id], orden: g.orden[k] }; });
+      resp = g.resp.slice();
+      i = resp.indexOf(null);
+      if (i < 0) { i = lista.length - 1; terminar(); return "fin"; }
+      return true;
     }
 
+    /* ----- pregunta ----- */
     function pintar(corregida) {
       var it = lista[i], q = it.ref.q;
+      var etiqueta = "Pregunta " + (i + 1) + " de " + lista.length;
+      if (completo) {
+        var delCap = lista.filter(function (x) { return x.ref.cap === it.ref.cap; });
+        etiqueta = "Capítulo " + it.ref.cap + ", pregunta " + (delCap.indexOf(it) + 1) + " de " + delCap.length + " (" + (i + 1) + " de " + lista.length + " en total)";
+      }
+      if (errores) etiqueta += ", del día " + it.ref.dia;
       var h = "";
-      h += '<div class="test-estado"><p>Pregunta ' + (i + 1) + " de " + lista.length + "</p>";
+      h += '<div class="test-estado"><p>' + etiqueta + "</p>";
       if (examen) h += '<p class="reloj" id="reloj" role="timer"></p>';
       h += "</div>";
       h += '<div class="progreso" aria-hidden="true"><i style="width:' + ((i + (corregida ? 1 : 0)) / lista.length) * 100 + '%"></i></div>';
@@ -532,8 +645,9 @@
       } else {
         h += '<button type="button" class="boton boton-principal" id="seguir">' + (i < lista.length - 1 ? "Pregunta siguiente" : "Ver resultado") + "</button>";
       }
+      if (completo) h += '<a class="boton" href="' + BASE + '/index.html">Salir y continuar después</a>';
       h += "</div></form>";
-      marco(h);
+      marco(h, examen ? "Simulacro con tiempo" : "Test con corrección inmediata");
 
       var f = document.getElementById("f");
       f.addEventListener("change", function () {
@@ -544,6 +658,7 @@
         ev.preventDefault();
         if (examen) { i++; pintar(false); return; }
         if (resp[i] == null) { document.getElementById("falta").hidden = false; return; }
+        if (completo) guardarAvance();
         pintar(true);
       });
       var b;
@@ -570,38 +685,81 @@
       el.classList.toggle("reloj-poco", restante <= 300);
     }
 
+    /* ----- resultado ----- */
     function terminar() {
       if (reloj) { clearInterval(reloj); reloj = null; }
-      var aciertos = 0, f = falladasGuardadas(e), fallos = [];
+      var aciertos = 0, f = falladasGuardadas(e), fallos = [], caps = {};
       lista.forEach(function (it, k) {
-        if (resp[k] === it.ref.q.correcta) { aciertos++; delete f[it.ref.id]; }
+        var c = it.ref.cap;
+        if (!caps[c]) caps[c] = [0, 0];
+        caps[c][1]++;
+        if (resp[k] === it.ref.q.correcta) { aciertos++; caps[c][0]++; delete f[it.ref.id]; }
         else { f[it.ref.id] = 1; fallos.push({ it: it, r: resp[k] }); }
       });
       var nota = pct(aciertos, lista.length);
-      var st = estadoDia(e, p.dia);
-      st.intentos.push({ fecha: hoy(), aciertos: aciertos, total: lista.length });
       actividad(e);
-      st.mejor = Math.max(st.mejor || 0, nota);
+      if (completo) {
+        (e.completos || (e.completos = [])).push({ fecha: hoy(), aciertos: aciertos, total: lista.length, caps: caps });
+        delete e.completo;
+      } else if (!errores) {
+        var st = estadoDia(e, p.dia);
+        st.intentos.push({ fecha: hoy(), aciertos: aciertos, total: lista.length });
+        st.mejor = Math.max(st.mejor || 0, nota);
+      }
       guardar(e);
 
-      var ok = nota >= APROBADO, s = plan(p.dia + 1);
+      var ok = errores ? !fallos.length : nota >= APROBADO, s = MODO ? null : plan(p.dia + 1);
+      var msg;
+      if (errores) {
+        msg = fallos.length
+          ? "Corregiste " + aciertos + ". Te " + (fallos.length === 1 ? "queda 1 pregunta" : "quedan " + fallos.length + " preguntas") + " por repasar."
+          : "Corregiste todas. No te quedan preguntas por repasar.";
+      } else if (completo) {
+        var flojos = CAPS.filter(function (c) { return caps[c] && pct(caps[c][0], caps[c][1]) < APROBADO; })
+          .map(function (c) { return "capítulo " + c + " (" + pct(caps[c][0], caps[c][1]) + " %)"; });
+        msg = (ok ? "Aprobado con " + APROBADO + " % o más." : "Aún no llega a " + APROBADO + " %.") +
+          (flojos.length ? " Conviene reforzar: " + flojos.join(", ") + "." : " Todos los capítulos están en " + APROBADO + " % o más.");
+      } else {
+        msg = ok
+          ? "Día aprobado. " + (fallos.length ? "Revisa los errores de abajo antes de seguir." : "Sin errores.")
+          : "Aún no llega a " + APROBADO + " %. Revisa los errores, vuelve a las páginas indicadas y repite el test.";
+      }
       var h = '<section class="resultado ' + (ok ? "resultado-ok" : "resultado-no") + '">';
       h += '<h2 tabindex="-1" id="res">' + aciertos + " de " + lista.length + " correctas (" + nota + " %)</h2>";
-      h += "<p>" + (ok
-        ? "Día aprobado. " + (fallos.length ? "Revisa los errores de abajo antes de seguir." : "Sin errores.")
-        : "Aún no llega a " + APROBADO + " %. Revisa los errores, vuelve a las páginas indicadas y repite el test.") + "</p>";
+      h += "<p>" + msg + "</p>";
       h += '<div class="test-acciones">';
-      if (ok && s) h += '<a class="boton boton-principal" href="' + rutaDia(s.dia) + '">Seguir con el día ' + s.dia + "</a>";
-      h += '<button type="button" class="boton' + (ok ? "" : " boton-principal") + '" id="repetir">Repetir el test</button>';
-      h += '<a class="boton" href="' + rutaDia(p.dia) + '">Volver a la guía</a>';
-      h += '<a class="boton" href="' + BASE + '/index.html">Ruta completa</a>';
+      if (errores) {
+        if (fallos.length) h += '<button type="button" class="boton boton-principal" id="repetir">Practicar ' + (fallos.length === 1 ? "la que queda" : "las " + fallos.length + " que quedan") + "</button>";
+        h += '<a class="boton' + (fallos.length ? "" : " boton-principal") + '" href="' + BASE + '/index.html">Volver a la ruta</a>';
+      } else if (completo) {
+        if (fallos.length) h += '<a class="boton boton-principal" href="' + BASE + '/practicar/errores.html">Practicar mis errores</a>';
+        h += '<button type="button" class="boton" id="repetir">Repetir el test completo</button>';
+        h += '<a class="boton" href="' + BASE + '/index.html">Volver a la ruta</a>';
+      } else {
+        if (ok && s) h += '<a class="boton boton-principal" href="' + rutaDia(s.dia) + '">Seguir con el día ' + s.dia + "</a>";
+        h += '<button type="button" class="boton' + (ok ? "" : " boton-principal") + '" id="repetir">Repetir el test</button>';
+        h += '<a class="boton" href="' + rutaDia(p.dia) + '">Volver a la guía</a>';
+        h += '<a class="boton" href="' + BASE + '/index.html">Ruta completa</a>';
+      }
       h += "</div></section>";
 
+      if (completo) {
+        h += '<section><h2>Resultado por capítulo</h2><div class="tabla-caja"><table class="datos"><thead><tr><th scope="col">Capítulo</th><th scope="col">Correctas</th><th scope="col">Nota</th><th scope="col">Estado</th></tr></thead><tbody>';
+        CAPS.forEach(function (c) {
+          if (!caps[c]) return;
+          var n = pct(caps[c][0], caps[c][1]);
+          h += '<tr><th scope="row">Capítulo ' + c + "</th><td>" + caps[c][0] + " de " + caps[c][1] + "</td><td>" + n + ' %</td><td class="' + (n >= APROBADO ? "nota-ok" : "nota-no") + '">' + (n >= APROBADO ? "Aprobado" : "Por reforzar") + "</td></tr>";
+        });
+        h += "</tbody></table></div></section>";
+      }
+
       if (fallos.length) {
+        var tag = completo ? "h4" : "h3", capActual = null;
         h += "<section><h2>Errores para revisar (" + fallos.length + ")</h2>";
         fallos.forEach(function (x) {
           var q = x.it.ref.q;
-          h += '<article class="error"><h3>' + esc(q.p) + "</h3>";
+          if (completo && x.it.ref.cap !== capActual) { capActual = x.it.ref.cap; h += '<h3 class="grupo-cap">Capítulo ' + capActual + "</h3>"; }
+          h += '<article class="error"><' + tag + ">" + esc(q.p) + "</" + tag + ">";
           h += '<p class="tu">Tu respuesta: ' + (x.r == null ? "sin responder" : esc(q.opciones[x.r])) + "</p>";
           h += '<p class="ok">Respuesta correcta: ' + esc(q.opciones[q.correcta]) + "</p>";
           if (q.explicacion) h += "<p>" + esc(q.explicacion) + "</p>";
@@ -611,14 +769,21 @@
         h += "</section>";
       }
       h += navDias(p.dia);
-      marco(h);
-      document.getElementById("repetir").addEventListener("click", iniciar);
+      marco(h, MODO ? "Resultado" : (examen ? "Simulacro con tiempo" : "Test con corrección inmediata"));
+      var rb = document.getElementById("repetir");
+      if (rb) rb.addEventListener("click", function () { iniciar(false); });
       document.getElementById("res").focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
 
-    function iniciar() {
-      preparar();
+    function iniciar(reanudar) {
+      if (errores) { armarPool(); if (!pool.length) return sinErrores(); }
+      var r = completo && reanudar ? restaurar() : false;
+      if (r === "fin") return;
+      if (!r) {
+        preparar();
+        if (completo && e.completo) { delete e.completo; guardar(e); }
+      }
       if (examen) {
         restante = 40 * 60;
         if (reloj) clearInterval(reloj);
@@ -630,7 +795,10 @@
       }
       pintar(false);
     }
-    iniciar();
+
+    if (errores) entradaErrores();
+    else if (completo) entradaCompleto();
+    else iniciar(false);
   }
 
   if (!main) return;
