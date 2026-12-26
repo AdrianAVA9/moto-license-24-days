@@ -13,8 +13,8 @@ Cada día tiene una guía de lectura y un test; hay tres días de repaso y cuatr
 
 - `index.html`: inicio con el seguimiento y los 24 días.
 - `dia-XX/`: `index.html` (guía), `test.html` (test) y `datos.json` / `datos.js` (contenido del día).
-- `paginas/capN/`: páginas escaneadas del manual que muestra el lector. No se versionan (ver `.gitignore`);
-  sin ellas, la guía indica qué páginas leer y enlaza al manual web.
+- `paginas/capN/`: páginas escaneadas del manual que muestra el lector. Si faltan, la guía indica qué
+  páginas leer y enlaza al manual web.
 - `assets/`: estilos, lógica y el plan de días.
 - `herramientas/construir.js`: regenera las páginas tras editar un `datos.json` o `assets/plan.js`
   (`node herramientas/construir.js`).
@@ -27,5 +27,5 @@ en un archivo y cargarla en otro equipo o navegador.
 ## Avisos
 
 - Las preguntas se redactaron a partir del manual; no son preguntas oficiales del examen.
-- Las páginas escaneadas del manual (MOPT / COSEVI, 2026) tienen derechos reservados y por eso no se
-  incluyen en el repositorio.
+- Las páginas en `paginas/` pertenecen al "Manual para aspirante a conductor de motocicleta"
+  (MOPT / COSEVI, 2026), con derechos reservados; no se autoriza su uso comercial.
