@@ -29,3 +29,5 @@ en un archivo y cargarla en otro equipo o navegador.
 - Las preguntas se redactaron a partir del manual; no son preguntas oficiales del examen.
 - Las páginas en `paginas/` pertenecen al "Manual para aspirante a conductor de motocicleta"
   (MOPT / COSEVI, 2026), con derechos reservados; no se autoriza su uso comercial.
+- La licencia MIT del archivo `LICENSE` cubre solo el código del sitio y las preguntas redactadas para
+  este curso. No cubre las páginas del manual en `paginas/`.
