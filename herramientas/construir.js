@@ -71,6 +71,7 @@ for (const p of PLAN) {
 }
 fs.mkdirSync(path.join(raiz, "practicar"), { recursive: true });
 fs.writeFileSync(path.join(raiz, "practicar", "errores.html"), pagina({ titulo: "Practicar mis errores", vista: "test", dia: 0, base: "..", datos: lectura, modo: "errores" }));
+fs.writeFileSync(path.join(raiz, "practicar", "prueba.html"), pagina({ titulo: "Prueba de práctica", vista: "test", dia: 0, base: "..", datos: lectura, modo: "prueba" }));
 fs.writeFileSync(path.join(raiz, "practicar", "completo.html"), pagina({ titulo: "Test completo por capítulos", vista: "test", dia: 0, base: "..", datos: lectura, modo: "completo" }));
 fs.writeFileSync(path.join(raiz, "index.html"), pagina({ titulo: "Licencia de moto: ruta de estudio de 24 días", vista: "ruta", dia: 0, base: ".", datos: lectura }));
 
